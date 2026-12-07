@@ -10,8 +10,8 @@ Plumber is a wrapper for Snakemake and nf-core pipelines that are run at GMC Nor
 ## Requirements
 
 - git
-- nextflow (for running Nextflow pipelines)
-- pyenv (for running Snakemake pipelines)
+- [nextflow](https://www.nextflow.io) (for running Nextflow pipelines)
+- [pyenv](https://github.com/pyenv/pyenv) (for running Snakemake pipelines)
 
 ## Running plumber
 
