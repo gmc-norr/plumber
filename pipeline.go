@@ -337,6 +337,9 @@ func NewNextflowPipeline(plumberFile PlumberFile) NextflowPipeline {
 		PlumberFile: plumberFile,
 		Env:         make(map[string]string, 0),
 	}
+	if len(p.Pipelines) > 0 {
+		p.Env = p.PlumberFile.Pipelines[0].Environment
+	}
 	return p
 }
 
