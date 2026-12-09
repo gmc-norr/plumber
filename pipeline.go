@@ -122,8 +122,8 @@ func NewSnakemakePipeline(plumberFile PlumberFile) SnakemakePipeline {
 		PlumberFile: plumberFile,
 		Env:         make(map[string]string, 0),
 	}
-	for k, v := range p.PlumberFile.Pipelines[0].Environment {
-		p.SetEnv(k, v)
+	if len(p.Pipelines) > 0 && p.PlumberFile.Pipelines[0].Environment != nil {
+		p.Env = p.PlumberFile.Pipelines[0].Environment
 	}
 	return p
 }
@@ -336,6 +336,9 @@ func NewNextflowPipeline(plumberFile PlumberFile) NextflowPipeline {
 	p := NextflowPipeline{
 		PlumberFile: plumberFile,
 		Env:         make(map[string]string, 0),
+	}
+	if len(p.Pipelines) > 0 && p.PlumberFile.Pipelines[0].Environment != nil {
+		p.Env = p.PlumberFile.Pipelines[0].Environment
 	}
 	return p
 }

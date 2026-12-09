@@ -61,6 +61,59 @@ func TestNextflowCleanup(t *testing.T) {
 	}
 }
 
+func TestPipelineEnv(t *testing.T) {
+	cases := []struct {
+		name     string
+		pipeline string
+		env      map[string]string
+	}{
+		{
+			name:     "snakemake env",
+			pipeline: "snakemake",
+			env: map[string]string{
+				"TMP": "/path/to/tmp",
+			},
+		},
+		{
+			name:     "nextflow env",
+			pipeline: "nextflow",
+			env: map[string]string{
+				"NXF_VER": "25.10.4",
+			},
+		},
+		{
+			name:     "nextflow env",
+			pipeline: "nextflow",
+			env: map[string]string{
+				"NXF_HOME": "/path/to/nextflow/home",
+			},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var pf PlumberFile
+			pf.Pipelines = append(pf.Pipelines, PipelineMetadata{
+				Environment: c.env,
+			})
+			pipelineEnv := make(map[string]string)
+			switch c.pipeline {
+			case "snakemake":
+				pipeline := NewSnakemakePipeline(pf)
+				pipelineEnv = pipeline.Env
+			case "nextflow":
+				pipeline := NewNextflowPipeline(pf)
+				pipelineEnv = pipeline.Env
+			}
+			for k, v := range c.env {
+				if value, ok := pipelineEnv[k]; !ok || value != v {
+					t.Errorf("exptected to find %s with value %s: %s=%s", k, v, k, value)
+				}
+			}
+		})
+	}
+}
+
 // TestRunWithLargeOutput checks that run returns if it is supposed to.
 // This could potentially be flaky since it relies on timing, but I've
 // tried to get around this by writing a marker file in the subprocess
