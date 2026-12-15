@@ -162,6 +162,8 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 					return fmt.Errorf("failed to read analysis file: %w", err)
 				}
 			} else if a.Id != analysis.Id {
+				// Set the analysis ID to the ID in the analysis file to prevent it from being overwritten
+				analysis.Id = a.Id
 				return fmt.Errorf("existing analysis id does not match current analysis id")
 			}
 

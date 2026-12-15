@@ -8,13 +8,17 @@ import (
 	"testing"
 
 	"github.com/gmc-norr/plumber"
-	// "github.com/maehler/webhook"
+	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 )
 
 func runInTempdir(t *testing.T, cmd *cobra.Command, args []string) (string, string, string, error) {
 	tmp := t.TempDir()
-	args = append(args, "-d", tmp)
+	return run(t, tmp, cmd, args)
+}
+
+func run(t *testing.T, dir string, cmd *cobra.Command, args []string) (string, string, string, error) {
+	args = append(args, "-d", dir)
 	cmd.SetArgs(args)
 
 	var outbuf, errbuf bytes.Buffer
@@ -25,7 +29,7 @@ func runInTempdir(t *testing.T, cmd *cobra.Command, args []string) (string, stri
 
 	err := cmd.Execute()
 
-	return tmp, outbuf.String(), errbuf.String(), err
+	return dir, outbuf.String(), errbuf.String(), err
 }
 
 // Test that `nextflow run` exists
@@ -189,5 +193,52 @@ func TestRunWebhooksInvalidApiKeyFormat(t *testing.T) {
 
 	if err == nil {
 		t.Error("expected command to fail")
+	}
+}
+
+// Test that multiple runs with different analysis IDs doesn't overwrite the original analysis ID
+func TestAnalysisIDIntegrity(t *testing.T) {
+	v := newTestViper(t)
+	cmd := NewRootCmd(v)
+	wd, _, _, err := runInTempdir(t, cmd, []string{"run", "nf-core/raredisease", "--version", "2.4.0"})
+
+	if err == nil {
+		t.Error("expected execution to fail but it didn't")
+	}
+
+	_, err = findPlumberFile(v)
+	if err != nil {
+		t.Error(err)
+	}
+
+	analysis, err := plumber.NewAnalysis().WithWorkdir(wd).Read()
+	if err != nil {
+		t.Fatalf("failed to read plumber analysis file: %v", err)
+	}
+	originalID := analysis.Id
+
+	// Run the analysis again in the same directory
+	_, _, _, _ = run(t, wd, cmd, []string{"run", "nf-core/raredisease", "--version", "2.4.0"})
+
+	analysis, err = plumber.NewAnalysis().WithWorkdir(wd).Read()
+	if err != nil {
+		t.Fatalf("failed to read plumber analysis file: %v", err)
+	}
+
+	if originalID != analysis.Id {
+		t.Errorf("the analysis ID should not change, found %s but expected %s", analysis.Id, originalID)
+	}
+
+	// Run the analysis yet again in the same directory, but this time with a supplied analysis ID that differs from the original analysis ID
+	newID := uuid.New()
+	_, _, _, _ = run(t, wd, cmd, []string{"run", "nf-core/raredisease", "--version", "2.4.0", "--analysis-id", newID.String()})
+
+	analysis, err = plumber.NewAnalysis().WithWorkdir(wd).Read()
+	if err != nil {
+		t.Fatalf("failed to read plumber analysis file: %v", err)
+	}
+
+	if originalID != analysis.Id {
+		t.Errorf("the analysis ID should not change, found %s but expected %s", analysis.Id, originalID)
 	}
 }
