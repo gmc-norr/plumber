@@ -11,7 +11,10 @@ import (
 	"github.com/google/uuid"
 )
 
-const AnalysisFile string = ".plumber-analysis.json"
+const (
+	AnalysisFile        string = ".plumber-analysis.json"
+	AnalysisFileVersion int    = 2
+)
 
 type AnalysisState string
 
@@ -35,6 +38,7 @@ type TimedAnalysisState struct {
 }
 
 type Analysis struct {
+	Version             int                `json:"version,omitzero"`
 	Id                  uuid.UUID          `json:"id"`
 	User                string             `json:"user"`
 	Pipeline            Pipeline           `json:"pipeline"`
@@ -46,7 +50,9 @@ type Analysis struct {
 }
 
 func NewAnalysis() *Analysis {
-	return &Analysis{}
+	return &Analysis{
+		Version: AnalysisFileVersion,
+	}
 }
 
 func (a *Analysis) WithId(id uuid.UUID) *Analysis {
@@ -129,5 +135,8 @@ func (a *Analysis) Read() (Analysis, error) {
 		return analysis, err
 	}
 	err = json.Unmarshal(b, &analysis)
+	if analysis.Version == 0 {
+		analysis.Version = 1
+	}
 	return analysis, err
 }
