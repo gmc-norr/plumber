@@ -53,4 +53,15 @@ func TestMissingAnalysisVersion(t *testing.T) {
 	if analysis.Version != 1 {
 		t.Errorf("expected version %d, got %d", 1, analysis.Version)
 	}
+	if err := analysis.Write(); err != nil {
+		t.Fatal(err)
+	}
+	diskAnalysis, err := analysis.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%+v", diskAnalysis)
+	if diskAnalysis.Version != 1 {
+		t.Errorf("expected version %d, got %d", 1, diskAnalysis.Version)
+	}
 }
