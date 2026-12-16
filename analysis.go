@@ -135,6 +135,9 @@ func (a *Analysis) Read() (Analysis, error) {
 		return analysis, err
 	}
 	err = json.Unmarshal(b, &analysis)
+	if analysis.Workdir == "" {
+		analysis.Workdir = a.Workdir
+	}
 	if analysis.Version == 0 {
 		analysis.Version = 1
 	}
