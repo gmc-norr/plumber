@@ -121,25 +121,27 @@ func (a *Analysis) Write() error {
 	return err
 }
 
-func (a *Analysis) Read() (Analysis, error) {
-	var analysis Analysis
+func (a *Analysis) Read() (*Analysis, error) {
+	var analysis *Analysis
 	if a.Workdir == "" {
-		return analysis, fmt.Errorf("missing workdir")
+		return nil, fmt.Errorf("missing workdir")
 	}
 	f, err := os.Open(filepath.Join(a.Workdir, AnalysisFile))
 	if err != nil {
-		return analysis, err
+		return nil, err
 	}
 	b, err := io.ReadAll(f)
 	if err != nil {
-		return analysis, err
+		return nil, err
 	}
-	err = json.Unmarshal(b, &analysis)
+	if err := json.Unmarshal(b, &analysis); err != nil {
+		return nil, err
+	}
 	if analysis.Workdir == "" {
 		analysis.Workdir = a.Workdir
 	}
 	if analysis.Version == 0 {
 		analysis.Version = 1
 	}
-	return analysis, err
+	return analysis, nil
 }
