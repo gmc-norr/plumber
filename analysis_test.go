@@ -65,3 +65,30 @@ func TestMissingAnalysisVersion(t *testing.T) {
 		t.Errorf("expected version %d, got %d", 1, diskAnalysis.Version)
 	}
 }
+
+func TestEmptyWorkdir(t *testing.T) {
+	contents := map[string]any{}
+	b, err := json.Marshal(contents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := t.TempDir()
+	f, err := os.Create(filepath.Join(d, AnalysisFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = f.Close()
+	}()
+	if _, err := f.Write(b); err != nil {
+		t.Fatal(err)
+	}
+	analysis, err := NewAnalysis().WithWorkdir(d).Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%+v", analysis)
+	if analysis.Workdir != d {
+		t.Errorf("expected workdir %q, got %q", d, analysis.Workdir)
+	}
+}
