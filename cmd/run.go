@@ -280,19 +280,11 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 				slog.Info("creating python virtual environment", "name", env.Name, "python_version", env.Version)
 				exists, err := env.Exists()
 				if err != nil {
-					analysis.SetState(plumber.StateFailed)
-					if err := analysis.Write(); err != nil {
-						slog.Error("failed to write analysis file", "error", err)
-					}
 					return fmt.Errorf("virtual environment error: %w", err)
 				}
 				if !exists {
 					slog.Info("creating virtual environment", "name", env.Name, "python_version", env.Version)
 					if err := env.Create(); err != nil {
-						analysis.SetState(plumber.StateFailed)
-						if err := analysis.Write(); err != nil {
-							slog.Error("failed to write analysis file", "error", err)
-						}
 						return fmt.Errorf("failed to set up python environment: %w", err)
 					}
 				} else {
@@ -311,18 +303,10 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 				smPipeline.SetEnv("PLUMBER_PIPELINE_CONFIG", smPipeline.PlumberFile.Path)
 
 				if err := smPipeline.Download(); err != nil {
-					analysis.SetState(plumber.StateFailed)
-					if err := analysis.Write(); err != nil {
-						slog.Error("failed to write analysis file", "error", err)
-					}
 					return fmt.Errorf("failed to download pipeline: %w", err)
 				}
 
 				if err := smPipeline.Install(); err != nil {
-					analysis.SetState(plumber.StateFailed)
-					if err := analysis.Write(); err != nil {
-						slog.Error("failed to write analysis file", "error", err)
-					}
 					return fmt.Errorf("failed to install pipeline: %w", err)
 				}
 				slog.Debug("pipeline environment", "env", smPipeline.Env)
@@ -344,10 +328,6 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 			}
 
 			if err := runner.Run(ctx, profile, engineArgs); err != nil {
-				analysis.SetState(plumber.StateFailed)
-				if err := analysis.Write(); err != nil {
-					slog.Error("failed to write analysis file", "error", err)
-				}
 				return fmt.Errorf("error running pipeline: %w", err)
 			}
 
