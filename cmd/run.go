@@ -160,30 +160,6 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 				return fmt.Errorf("failed to write analysis file: %w", err)
 			}
 
-			// Up until this point, errors will not result in webhook messages being sent.
-
-			defer func() {
-				if ctx.Err() != nil || err != nil {
-					analysis.SetState(plumber.StateFailed)
-					if err := analysis.Write(); err != nil {
-						slog.Error("failed to write analysis file", "error", err)
-					}
-
-					webhookMessage.Message = fmt.Sprintf("execution failed: %s", err)
-					if runErr, ok := errors.AsType[plumber.PipelineRunError](err); ok {
-						webhookMessage.Message = fmt.Sprintf("%s, end of log: \n%s", webhookMessage.Message, strings.Join(runErr.Log, "\n"))
-					}
-
-					webhookMessage.Workdir = analysis.Workdir
-					webhookMessage.AnalysisId = analysis.Id
-					webhookMessage.Time = time.Now()
-					webhookMessage.MessageType = plumber.MessageEnd
-					webhookMessage.Success = false
-					webhookMessage.Error = plumber.NewMarshableError(errors.Join(ctx.Err(), err))
-					_ = sendMessage(context.Background(), webhookClient, webhookMessage)
-				}
-			}()
-
 			webhookMessage.Time = time.Now()
 			webhookMessage.Message = "initialising plumber"
 			webhookMessage.MessageType = plumber.MessageInit
@@ -263,6 +239,30 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 					slog.Warn("error checking config file checksums", "error", e)
 				}
 			}
+
+			// Up until this point, errors will not result in webhook messages being sent.
+
+			defer func() {
+				if ctx.Err() != nil || err != nil {
+					analysis.SetState(plumber.StateFailed)
+					if err := analysis.Write(); err != nil {
+						slog.Error("failed to write analysis file", "error", err)
+					}
+
+					webhookMessage.Message = fmt.Sprintf("execution failed: %s", err)
+					if runErr, ok := errors.AsType[plumber.PipelineRunError](err); ok {
+						webhookMessage.Message = fmt.Sprintf("%s, end of log: \n%s", webhookMessage.Message, strings.Join(runErr.Log, "\n"))
+					}
+
+					webhookMessage.Workdir = analysis.Workdir
+					webhookMessage.AnalysisId = analysis.Id
+					webhookMessage.Time = time.Now()
+					webhookMessage.MessageType = plumber.MessageEnd
+					webhookMessage.Success = false
+					webhookMessage.Error = plumber.NewMarshableError(errors.Join(ctx.Err(), err))
+					_ = sendMessage(context.Background(), webhookClient, webhookMessage)
+				}
+			}()
 
 			var runner Runner
 			switch pf.Pipelines[0].Engine {
