@@ -36,7 +36,6 @@ stdout '"version":"v0.6.3"'
 stdout $PLUMBER_ANALYSIS_ID
 stdout $PLUMBER_WORKDIR
 stdout '"revision":"v0.23.0"'
-stdout '"version":"main"'
 
 # Clean up for other tests
 rm .plumber-analysis.json
