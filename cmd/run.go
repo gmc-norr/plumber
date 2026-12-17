@@ -97,13 +97,57 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 			stringId, _ := cmd.Flags().GetString("analysis-id")
 			noCleanup, _ := cmd.Flags().GetBool("no-cleanup")
 
-			analysis := plumber.NewAnalysis().
+			workdir, err = filepath.Abs(workdir)
+			if err != nil {
+				return fmt.Errorf("failed to get the absolute path to workdir: %v", err)
+			}
+
+			var analysisId uuid.UUID
+			if stringId == "" {
+				analysisId = uuid.New()
+			} else {
+				analysisId, err = uuid.Parse(stringId)
+				if err != nil {
+					return fmt.Errorf("failed to parse analysis id: %w", err)
+				}
+			}
+
+			// Check if we have an analysis file
+			analysis, err := plumber.NewAnalysis().WithWorkdir(workdir).Read()
+			if err != nil {
+				if errors.Is(err, os.ErrNotExist) {
+					// If not, we set up a new one
+					analysis = plumber.NewAnalysis().
+						WithId(analysisId).
+						WithPipeline(pipeline).
+						WithState(plumber.StatePending)
+				} else {
+					return fmt.Errorf("failed to read analysis file: %w", err)
+				}
+			}
+
+			// If we found an analysis file, we need to make sure that the analysis ID matches, as well as the pipeline and its version
+			if analysis.Id != analysisId {
+				return fmt.Errorf("analysis id does not match previous analysis id")
+			}
+			if analysis.Pipeline.String() != pipeline.String() {
+				return fmt.Errorf("pipeline does not match previous pipeline: %s vs %s", pipeline.String(), analysis.Pipeline.String())
+			}
+			if analysis.Pipeline.Revision != pipeline.Revision {
+				return fmt.Errorf("pipeline version does not match previous pipeline version: %s vs %s", pipeline.Revision, analysis.Pipeline.Revision)
+			}
+
+			// Set the user, config, profile, engine arguments, and workdir every time
+			analysis.User = os.Getenv("USER")
+			analysis = analysis.
 				WithUser(os.Getenv("USER")).
-				WithPipeline(pipeline).
-				WithState(plumber.StatePending).
 				WithConfigVersion(configRepo, configVersion).
 				WithProfile(profile).
-				WithEngineArguments(engineArgs)
+				WithEngineArguments(engineArgs).
+				WithWorkdir(workdir)
+
+			slog.Info("executing as", "user", analysis.User)
+			slog.Info("running in", "workdir", analysis.Workdir)
 
 			webhookMessage := plumber.WebhookMessage{
 				AnalysisId:      analysis.Id,
@@ -112,7 +156,11 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 				Workdir:         analysis.Workdir,
 			}
 
-			slog.Info("executing as", "user", analysis.User)
+			if err := analysis.Write(); err != nil {
+				return fmt.Errorf("failed to write analysis file: %w", err)
+			}
+
+			// Up until this point, errors will not result in webhook messages being sent.
 
 			defer func() {
 				if ctx.Err() != nil || err != nil {
@@ -135,41 +183,6 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 					_ = sendMessage(context.Background(), webhookClient, webhookMessage)
 				}
 			}()
-
-			workdir, err = filepath.Abs(workdir)
-			if err != nil {
-				return fmt.Errorf("failed to resolve workdir: %w", err)
-			}
-			analysis = analysis.WithWorkdir(workdir)
-			webhookMessage.Workdir = analysis.Workdir
-
-			slog.Info("running in", "workdir", analysis.Workdir)
-
-			var analysisId uuid.UUID
-			if stringId == "" {
-				analysisId = uuid.New()
-			} else {
-				analysisId, err = uuid.Parse(stringId)
-				if err != nil {
-					return fmt.Errorf("failed to parse analysis id: %w", err)
-				}
-			}
-			analysis = analysis.WithId(analysisId)
-			webhookMessage.AnalysisId = analysis.Id
-
-			if a, err := analysis.Read(); err != nil {
-				if !errors.Is(err, os.ErrNotExist) {
-					return fmt.Errorf("failed to read analysis file: %w", err)
-				}
-			} else if a.Id != analysis.Id {
-				// Set the analysis ID to the ID in the analysis file to prevent it from being overwritten
-				analysis.Id = a.Id
-				return fmt.Errorf("existing analysis id does not match current analysis id")
-			}
-
-			if err := analysis.Write(); err != nil {
-				return fmt.Errorf("failed to write analysis file: %w", err)
-			}
 
 			webhookMessage.Time = time.Now()
 			webhookMessage.Message = "initialising plumber"
