@@ -1,0 +1,48 @@
+exec plumber run --help
+
+# These are deprecated and should be removed on next major release
+exec plumber nextflow run --help
+exec plumber hydra run --help
+
+# We expect the following commands to fail since we don't have pipeline input, amongst other things.
+
+# First run, creates .plumber-analysis.json
+! exec plumber run nf-core/raredisease --version 2.4.0 --workdir $PLUMBER_WORKDIR --analysis-id $PLUMBER_ANALYSIS_ID
+exists $PLUMBER_WORKDIR/.plumber-analysis.json
+cp $PLUMBER_WORKDIR/.plumber-analysis.json $PLUMBER_WORKDIR/.plumber-analysis.json.orig
+
+exec cat $PLUMBER_WORKDIR/.plumber-analysis.json
+stdout $PLUMBER_ANALYSIS_ID
+stdout $PLUMBER_WORKDIR
+stdout '"revision":"2.4.0"'
+stdout '"version":"main"'
+
+# Mismatching analysis ID, no updates to the analysis file expected
+! exec plumber run nf-core/rarediesase --version 2.4.0 --workdir $PLUMBER_WORKDIR
+cmp $PLUMBER_WORKDIR/.plumber-analysis.json $PLUMBER_WORKDIR/.plumber-analysis.json.orig
+stderr 'analysis id does not match'
+
+# Not the same pipeline, no changes should be made
+! exec plumber run nf-core/rnaseq --workdir $PLUMBER_WORKDIR --analysis-id $PLUMBER_ANALYSIS_ID
+cmp $PLUMBER_WORKDIR/.plumber-analysis.json $PLUMBER_WORKDIR/.plumber-analysis.json.orig
+stderr 'pipeline does not match'
+
+# Not the same pipeline version, no changes should be made
+! exec plumber run nf-core/raredisease --version 3.0.0 --workdir $PLUMBER_WORKDIR --analysis-id $PLUMBER_ANALYSIS_ID
+cmp $PLUMBER_WORKDIR/.plumber-analysis.json $PLUMBER_WORKDIR/.plumber-analysis.json.orig
+stderr 'pipeline version does not match'
+
+# Different config version, changes should be made
+! exec plumber run nf-core/raredisease --version 2.4.0 --workdir $PLUMBER_WORKDIR --analysis-id $PLUMBER_ANALYSIS_ID --config-version v0.6.3
+! cmp $PLUMBER_WORKDIR/.plumber-analysis.json $PLUMBER_WORKDIR/.plumber-analysis.json.orig
+
+exec cat $PLUMBER_WORKDIR/.plumber-analysis.json
+# Config version should be updated, everything else should be untouched
+stdout '"version":"v0.6.3"'
+stdout $PLUMBER_ANALYSIS_ID
+stdout $PLUMBER_WORKDIR
+stdout '"revision":"2.4.0"'
+stdout '"version":"main"'
+
+# Clean up for other tests
+rm .plumber-analysis.json
