@@ -26,7 +26,6 @@ func runTestscript(t *testing.T, script string) {
 			e.Setenv("PLUMBER_WORKDIR", workdir)
 			e.Setenv("PLUMBER_ANALYSIS_ID", uuid.NewString())
 			e.Setenv("PLUMBER_ANALYSIS_FILE_VERSION", fmt.Sprintf("%d", plumber.AnalysisFileVersion))
-			e.Setenv("PLUMBER_USER", os.Getenv("USER"))
 			return nil
 		},
 	})
