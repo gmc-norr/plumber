@@ -14,6 +14,16 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// replaceCmd is a testscript command used to replace a string in a file with
+// a specified value. The value can be an environment variable.
+func replaceCmd(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 3 {
+		ts.Fatalf("usage: replace OLD NEW FILE")
+	}
+	updated := strings.ReplaceAll(ts.ReadFile(args[2]), args[0], args[1])
+	ts.Check(os.WriteFile(args[2], []byte(updated), 0o644))
+}
+
 func runTestscript(t *testing.T, script string) {
 	configHome := t.TempDir()
 	cacheHome := t.TempDir()
@@ -28,6 +38,9 @@ func runTestscript(t *testing.T, script string) {
 			e.Setenv("PLUMBER_ANALYSIS_FILE_VERSION", fmt.Sprintf("%d", plumber.AnalysisFileVersion))
 			return nil
 		},
+		Cmds: map[string]func(ts *testscript.TestScript, neg bool, args []string){
+			"replace": replaceCmd,
+		},
 	})
 }
 
@@ -35,12 +48,16 @@ func TestRun(t *testing.T) {
 	runTestscript(t, "testdata/run.txtar")
 }
 
-func TestNextflowRun(t *testing.T) {
+func TestRunNextflow(t *testing.T) {
 	runTestscript(t, "testdata/run_nextflow.txtar")
 }
 
-func TestSnakemakeRun(t *testing.T) {
+func TestRunSnakemake(t *testing.T) {
 	runTestscript(t, "testdata/run_snakemake.txtar")
+}
+
+func TestRunMoved(t *testing.T) {
+	runTestscript(t, "testdata/run_moved.txtar")
 }
 
 func runInTempdir(t *testing.T, cmd *cobra.Command, args []string) (string, string, string, error) {
