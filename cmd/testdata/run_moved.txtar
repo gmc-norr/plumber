@@ -1,0 +1,25 @@
+replace __PLUMBER_ANALYSIS_ID__ $PLUMBER_ANALYSIS_ID $WORK/.plumber-analysis.json
+replace __PLUMBER_ANALYSIS_FILE_VERSION__ $PLUMBER_ANALYSIS_FILE_VERSION $WORK/.plumber-analysis.json
+cp .plumber-analysis.json $PLUMBER_WORKDIR
+
+# Run an analysis in a directory that has moved, so the workdir represents the original location.
+! exec plumber run nf-core/raredisease --version 2.4.0 --workdir $PLUMBER_WORKDIR --analysis-id $PLUMBER_ANALYSIS_ID
+exists $PLUMBER_WORKDIR/.plumber-analysis.json
+
+exec cat $PLUMBER_WORKDIR/.plumber-analysis.json
+stdout $PLUMBER_ANALYSIS_ID
+stdout $PLUMBER_WORKDIR
+stdout '"user":'
+
+-- .plumber-analysis.json --
+{
+    "version": __PLUMBER_ANALYSIS_FILE_VERSION__,
+    "id": "__PLUMBER_ANALYSIS_ID__",
+    "workdir": "/old/pipeline/workdir",
+    "pipeline": {
+        "organisation": "nf-core",
+        "pipeline": "raredisease",
+        "revision": "2.4.0",
+        "repo": "nf-core/raredisease"
+    }
+}

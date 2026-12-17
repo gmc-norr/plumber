@@ -97,53 +97,10 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 			stringId, _ := cmd.Flags().GetString("analysis-id")
 			noCleanup, _ := cmd.Flags().GetBool("no-cleanup")
 
-			analysis := plumber.NewAnalysis().
-				WithUser(os.Getenv("USER")).
-				WithPipeline(pipeline).
-				WithState(plumber.StatePending).
-				WithConfigVersion(configRepo, configVersion).
-				WithProfile(profile).
-				WithEngineArguments(engineArgs)
-
-			webhookMessage := plumber.WebhookMessage{
-				AnalysisId:      analysis.Id,
-				Pipeline:        analysis.Pipeline.Repo,
-				PipelineVersion: analysis.Pipeline.Revision,
-				Workdir:         analysis.Workdir,
-			}
-
-			slog.Info("executing as", "user", analysis.User)
-
-			defer func() {
-				if ctx.Err() != nil || err != nil {
-					analysis.SetState(plumber.StateFailed)
-					if err := analysis.Write(); err != nil {
-						slog.Error("failed to write analysis file", "error", err)
-					}
-
-					webhookMessage.Message = fmt.Sprintf("execution failed: %s", err)
-					if runErr, ok := errors.AsType[plumber.PipelineRunError](err); ok {
-						webhookMessage.Message = fmt.Sprintf("%s, end of log: \n%s", webhookMessage.Message, strings.Join(runErr.Log, "\n"))
-					}
-
-					webhookMessage.Workdir = analysis.Workdir
-					webhookMessage.AnalysisId = analysis.Id
-					webhookMessage.Time = time.Now()
-					webhookMessage.MessageType = plumber.MessageEnd
-					webhookMessage.Success = false
-					webhookMessage.Error = plumber.NewMarshableError(errors.Join(ctx.Err(), err))
-					_ = sendMessage(context.Background(), webhookClient, webhookMessage)
-				}
-			}()
-
 			workdir, err = filepath.Abs(workdir)
 			if err != nil {
-				return fmt.Errorf("failed to resolve workdir: %w", err)
+				return fmt.Errorf("failed to get the absolute path to workdir: %v", err)
 			}
-			analysis = analysis.WithWorkdir(workdir)
-			webhookMessage.Workdir = analysis.Workdir
-
-			slog.Info("running in", "workdir", analysis.Workdir)
 
 			var analysisId uuid.UUID
 			if stringId == "" {
@@ -154,17 +111,49 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 					return fmt.Errorf("failed to parse analysis id: %w", err)
 				}
 			}
-			analysis = analysis.WithId(analysisId)
-			webhookMessage.AnalysisId = analysis.Id
 
-			if a, err := analysis.Read(); err != nil {
-				if !errors.Is(err, os.ErrNotExist) {
+			// Check if we have an analysis file
+			analysis, err := plumber.NewAnalysis().WithWorkdir(workdir).Read()
+			if err != nil {
+				if errors.Is(err, os.ErrNotExist) {
+					// If not, we set up a new one
+					analysis = plumber.NewAnalysis().
+						WithId(analysisId).
+						WithPipeline(pipeline).
+						WithState(plumber.StatePending)
+				} else {
 					return fmt.Errorf("failed to read analysis file: %w", err)
 				}
-			} else if a.Id != analysis.Id {
-				// Set the analysis ID to the ID in the analysis file to prevent it from being overwritten
-				analysis.Id = a.Id
-				return fmt.Errorf("existing analysis id does not match current analysis id")
+			}
+
+			// If we found an analysis file, we need to make sure that the analysis ID matches, as well as the pipeline and its version
+			if analysis.Id != analysisId {
+				return fmt.Errorf("analysis id does not match previous analysis id")
+			}
+			if analysis.Pipeline.String() != pipeline.String() {
+				return fmt.Errorf("pipeline does not match previous pipeline: %s vs %s", pipeline.String(), analysis.Pipeline.String())
+			}
+			if analysis.Pipeline.Revision != pipeline.Revision {
+				return fmt.Errorf("pipeline version does not match previous pipeline version: %s vs %s", pipeline.Revision, analysis.Pipeline.Revision)
+			}
+
+			// Set the user, config, profile, engine arguments, and workdir every time
+			analysis.User = os.Getenv("USER")
+			analysis = analysis.
+				WithUser(os.Getenv("USER")).
+				WithConfigVersion(configRepo, configVersion).
+				WithProfile(profile).
+				WithEngineArguments(engineArgs).
+				WithWorkdir(workdir)
+
+			slog.Info("executing as", "user", analysis.User)
+			slog.Info("running in", "workdir", analysis.Workdir)
+
+			webhookMessage := plumber.WebhookMessage{
+				AnalysisId:      analysis.Id,
+				Pipeline:        analysis.Pipeline.Repo,
+				PipelineVersion: analysis.Pipeline.Revision,
+				Workdir:         analysis.Workdir,
 			}
 
 			if err := analysis.Write(); err != nil {
@@ -251,6 +240,30 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 				}
 			}
 
+			// Up until this point, errors will not result in webhook messages being sent.
+
+			defer func() {
+				if ctx.Err() != nil || err != nil {
+					analysis.SetState(plumber.StateFailed)
+					if err := analysis.Write(); err != nil {
+						slog.Error("failed to write analysis file", "error", err)
+					}
+
+					webhookMessage.Message = fmt.Sprintf("execution failed: %s", err)
+					if runErr, ok := errors.AsType[plumber.PipelineRunError](err); ok {
+						webhookMessage.Message = fmt.Sprintf("%s, end of log: \n%s", webhookMessage.Message, strings.Join(runErr.Log, "\n"))
+					}
+
+					webhookMessage.Workdir = analysis.Workdir
+					webhookMessage.AnalysisId = analysis.Id
+					webhookMessage.Time = time.Now()
+					webhookMessage.MessageType = plumber.MessageEnd
+					webhookMessage.Success = false
+					webhookMessage.Error = plumber.NewMarshableError(errors.Join(ctx.Err(), err))
+					_ = sendMessage(context.Background(), webhookClient, webhookMessage)
+				}
+			}()
+
 			var runner Runner
 			switch pf.Pipelines[0].Engine {
 			case "nextflow":
@@ -267,19 +280,11 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 				slog.Info("creating python virtual environment", "name", env.Name, "python_version", env.Version)
 				exists, err := env.Exists()
 				if err != nil {
-					analysis.SetState(plumber.StateFailed)
-					if err := analysis.Write(); err != nil {
-						slog.Error("failed to write analysis file", "error", err)
-					}
 					return fmt.Errorf("virtual environment error: %w", err)
 				}
 				if !exists {
 					slog.Info("creating virtual environment", "name", env.Name, "python_version", env.Version)
 					if err := env.Create(); err != nil {
-						analysis.SetState(plumber.StateFailed)
-						if err := analysis.Write(); err != nil {
-							slog.Error("failed to write analysis file", "error", err)
-						}
 						return fmt.Errorf("failed to set up python environment: %w", err)
 					}
 				} else {
@@ -298,18 +303,10 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 				smPipeline.SetEnv("PLUMBER_PIPELINE_CONFIG", smPipeline.PlumberFile.Path)
 
 				if err := smPipeline.Download(); err != nil {
-					analysis.SetState(plumber.StateFailed)
-					if err := analysis.Write(); err != nil {
-						slog.Error("failed to write analysis file", "error", err)
-					}
 					return fmt.Errorf("failed to download pipeline: %w", err)
 				}
 
 				if err := smPipeline.Install(); err != nil {
-					analysis.SetState(plumber.StateFailed)
-					if err := analysis.Write(); err != nil {
-						slog.Error("failed to write analysis file", "error", err)
-					}
 					return fmt.Errorf("failed to install pipeline: %w", err)
 				}
 				slog.Debug("pipeline environment", "env", smPipeline.Env)
@@ -331,10 +328,6 @@ func NewRunCmd(v *viper.Viper) *cobra.Command {
 			}
 
 			if err := runner.Run(ctx, profile, engineArgs); err != nil {
-				analysis.SetState(plumber.StateFailed)
-				if err := analysis.Write(); err != nil {
-					slog.Error("failed to write analysis file", "error", err)
-				}
 				return fmt.Errorf("error running pipeline: %w", err)
 			}
 
