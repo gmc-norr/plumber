@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.1.0](https://github.com/gmc-norr/plumber/compare/v1.0.0...v1.1.0) (2026-12-21)
+
+
+### Features
+
+* add version to the analysis file ([#81](https://github.com/gmc-norr/plumber/issues/81)) ([25859e2](https://github.com/gmc-norr/plumber/commit/25859e210f7f00351f94bea827a18db5570e49b3))
+* expand analysis file ([#71](https://github.com/gmc-norr/plumber/issues/71)) ([aff8de0](https://github.com/gmc-norr/plumber/commit/aff8de0109efae547ce673d9cb607b25f11737a0))
+
+
+### Bug Fixes
+
+* address bug where analysis IDs get overwritten ([#80](https://github.com/gmc-norr/plumber/issues/80)) ([9affa56](https://github.com/gmc-norr/plumber/commit/9affa568b86ebc980412e3bd8cbb072ae37892c9))
+* adress issues with overwritten plumber-analysis files ([#85](https://github.com/gmc-norr/plumber/issues/85)) ([35ad499](https://github.com/gmc-norr/plumber/commit/35ad4993e31bc1e723422ed9f60971f0c21539fd)), refs [#83](https://github.com/gmc-norr/plumber/issues/83)
+* deadlock on long lines of pipeline output ([#73](https://github.com/gmc-norr/plumber/issues/73)) ([47da29f](https://github.com/gmc-norr/plumber/commit/47da29faaba50137060c8552cb58572d603b168e))
+* use plumberfile environment for Nextflow pipelines ([#78](https://github.com/gmc-norr/plumber/issues/78)) ([d264313](https://github.com/gmc-norr/plumber/commit/d2643133c47ad89e491fb6853e25bd04d704ec45))
+
 ## [1.0.0](https://github.com/gmc-norr/plumber/compare/v0.2.0...v1.0.0) (2026-05-03)
 
 
