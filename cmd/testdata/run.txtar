@@ -1,0 +1,8 @@
+exec plumber run --help
+
+# These are deprecated and should be removed on next major release
+exec plumber nextflow run --help
+stderr 'deprecated'
+
+exec plumber hydra run --help
+stderr 'deprecated'

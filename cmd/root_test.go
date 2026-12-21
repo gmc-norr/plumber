@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 )
 
@@ -18,11 +17,6 @@ func newTestViper(t *testing.T) *viper.Viper {
 	v.Set("cache-home", filepath.Join(configDir, "cache"))
 	v.Set("log-level", "debug")
 	return v
-}
-
-func newTestRootCmd(t *testing.T) *cobra.Command {
-	v := newTestViper(t)
-	return NewRootCmd(v)
 }
 
 // findPlumberFile assumes that the supplied viper instance points to a local

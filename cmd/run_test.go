@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,8 +10,55 @@ import (
 
 	"github.com/gmc-norr/plumber"
 	"github.com/google/uuid"
+	"github.com/rogpeppe/go-internal/testscript"
 	"github.com/spf13/cobra"
 )
+
+// replaceCmd is a testscript command used to replace a string in a file with
+// a specified value. The value can be an environment variable.
+func replaceCmd(ts *testscript.TestScript, neg bool, args []string) {
+	if neg || len(args) != 3 {
+		ts.Fatalf("usage: replace OLD NEW FILE")
+	}
+	updated := strings.ReplaceAll(ts.ReadFile(args[2]), args[0], args[1])
+	ts.Check(os.WriteFile(args[2], []byte(updated), 0o644))
+}
+
+func runTestscript(t *testing.T, script string) {
+	configHome := t.TempDir()
+	cacheHome := t.TempDir()
+	workdir := t.TempDir()
+	testscript.Run(t, testscript.Params{
+		Files: []string{script},
+		Setup: func(e *testscript.Env) error {
+			e.Setenv("PLUMBER_CONFIG_HOME", configHome)
+			e.Setenv("PLUMBER_CACHE_HOME", cacheHome)
+			e.Setenv("PLUMBER_WORKDIR", workdir)
+			e.Setenv("PLUMBER_ANALYSIS_ID", uuid.NewString())
+			e.Setenv("PLUMBER_ANALYSIS_FILE_VERSION", fmt.Sprintf("%d", plumber.AnalysisFileVersion))
+			return nil
+		},
+		Cmds: map[string]func(ts *testscript.TestScript, neg bool, args []string){
+			"replace": replaceCmd,
+		},
+	})
+}
+
+func TestRun(t *testing.T) {
+	runTestscript(t, "testdata/run.txtar")
+}
+
+func TestRunNextflow(t *testing.T) {
+	runTestscript(t, "testdata/run_nextflow.txtar")
+}
+
+func TestRunSnakemake(t *testing.T) {
+	runTestscript(t, "testdata/run_snakemake.txtar")
+}
+
+func TestRunMoved(t *testing.T) {
+	runTestscript(t, "testdata/run_moved.txtar")
+}
 
 func runInTempdir(t *testing.T, cmd *cobra.Command, args []string) (string, string, string, error) {
 	tmp := t.TempDir()
@@ -30,44 +78,6 @@ func run(t *testing.T, dir string, cmd *cobra.Command, args []string) (string, s
 	err := cmd.Execute()
 
 	return dir, outbuf.String(), errbuf.String(), err
-}
-
-// Test that `nextflow run` exists
-func TestNextflowRun(t *testing.T) {
-	cmd := newTestRootCmd(t)
-	_, _, _, err := runInTempdir(t, cmd, []string{"nextflow", "run", "--help"})
-	if err != nil {
-		t.Error(err)
-	}
-}
-
-// Test that nextflow run outputs `.plumber-analysis.json`
-func TestNextflowRunAnalysisFile(t *testing.T) {
-	v := newTestViper(t)
-	cmd := NewRootCmd(v)
-	wd, _, _, err := runInTempdir(t, cmd, []string{"nextflow", "run", "nf-core/raredisease", "--version", "2.4.0", "-l", "debug"})
-	if err == nil {
-		t.Error("expected execution to fail but it didn't")
-	}
-
-	_, err = findPlumberFile(v)
-	if err != nil {
-		t.Error(err)
-	}
-
-	analysisFilePath := filepath.Join(wd, `.plumber-analysis.json`)
-	if _, err := os.Stat(analysisFilePath); err != nil {
-		t.Error(err)
-	}
-}
-
-// Test that `hydra run` exists
-func TestHydraRun(t *testing.T) {
-	cmd := newTestRootCmd(t)
-	_, _, _, err := runInTempdir(t, cmd, []string{"hydra", "run", "--help"})
-	if err != nil {
-		t.Error(err)
-	}
 }
 
 // Test that `hydra run` downloads the config and outputs `.plumber-analysis.json`
@@ -91,78 +101,6 @@ func TestHydraRunAnalyisFile(t *testing.T) {
 
 	if _, err := os.Stat(analysisFilePath); err != nil {
 		t.Error(err)
-	}
-}
-
-// Test that `run` exists
-func TestRun(t *testing.T) {
-	cmd := newTestRootCmd(t)
-	_, _, _, err := runInTempdir(t, cmd, []string{"run", "--help"})
-	if err != nil {
-		t.Error(err)
-	}
-}
-
-func TestRunNextflow(t *testing.T) {
-	v := newTestViper(t)
-	cmd := NewRootCmd(v)
-	wd, _, _, err := runInTempdir(t, cmd, []string{"run", "nf-core/raredisease", "--version", "2.4.0"})
-
-	if err == nil {
-		t.Error("expected execution to fail but it didn't")
-	}
-
-	_, err = findPlumberFile(v)
-	if err != nil {
-		t.Error(err)
-	}
-
-	analysisFilePath := filepath.Join(wd, `.plumber-analysis.json`)
-	if _, err := os.Stat(analysisFilePath); err != nil {
-		t.Error(err)
-	}
-
-	if _, err := os.Stat(analysisFilePath); err != nil {
-		t.Error(err)
-	}
-}
-
-func TestRunSnakemake(t *testing.T) {
-	v := newTestViper(t)
-	cmd := NewRootCmd(v)
-	wd, _, _, err := runInTempdir(t, cmd, []string{"run", "genomic-medicine-sweden/Twist_Solid", "--version", "v0.23.0", "--profile", "slurm_hg19_clinical"})
-
-	if err == nil {
-		t.Error("expected execution to fail but it didn't")
-	}
-
-	_, err = findPlumberFile(v)
-	if err != nil {
-		t.Error(err)
-	}
-
-	analysisFilePath := filepath.Join(wd, `.plumber-analysis.json`)
-	if _, err := os.Stat(analysisFilePath); err != nil {
-		t.Error(err)
-	}
-
-	if _, err := os.Stat(analysisFilePath); err != nil {
-		t.Error(err)
-	}
-
-	analysis := plumber.NewAnalysis().WithWorkdir(wd)
-	a, err := analysis.Read()
-	if err != nil {
-		t.Error(err)
-	}
-	if a.Pipeline.Repo != "genomic-medicine-sweden/Twist_Solid" {
-		t.Errorf("expected analysis pipeline %s, got %s", "genomic-medicine-sweden/Twist_Solid", a.Pipeline.Repo)
-	}
-	if a.Pipeline.Revision != "v0.23.0" {
-		t.Errorf("expected analysis pipeline version %s, got %s", "v0.23.0", a.Pipeline.Revision)
-	}
-	if a.Workdir != wd {
-		t.Errorf("expected analysis workdir %s, got %s", wd, a.Workdir)
 	}
 }
 
@@ -193,52 +131,5 @@ func TestRunWebhooksInvalidApiKeyFormat(t *testing.T) {
 
 	if err == nil {
 		t.Error("expected command to fail")
-	}
-}
-
-// Test that multiple runs with different analysis IDs doesn't overwrite the original analysis ID
-func TestAnalysisIDIntegrity(t *testing.T) {
-	v := newTestViper(t)
-	cmd := NewRootCmd(v)
-	wd, _, _, err := runInTempdir(t, cmd, []string{"run", "nf-core/raredisease", "--version", "2.4.0"})
-
-	if err == nil {
-		t.Error("expected execution to fail but it didn't")
-	}
-
-	_, err = findPlumberFile(v)
-	if err != nil {
-		t.Error(err)
-	}
-
-	analysis, err := plumber.NewAnalysis().WithWorkdir(wd).Read()
-	if err != nil {
-		t.Fatalf("failed to read plumber analysis file: %v", err)
-	}
-	originalID := analysis.Id
-
-	// Run the analysis again in the same directory
-	_, _, _, _ = run(t, wd, cmd, []string{"run", "nf-core/raredisease", "--version", "2.4.0"})
-
-	analysis, err = plumber.NewAnalysis().WithWorkdir(wd).Read()
-	if err != nil {
-		t.Fatalf("failed to read plumber analysis file: %v", err)
-	}
-
-	if originalID != analysis.Id {
-		t.Errorf("the analysis ID should not change, found %s but expected %s", analysis.Id, originalID)
-	}
-
-	// Run the analysis yet again in the same directory, but this time with a supplied analysis ID that differs from the original analysis ID
-	newID := uuid.New()
-	_, _, _, _ = run(t, wd, cmd, []string{"run", "nf-core/raredisease", "--version", "2.4.0", "--analysis-id", newID.String()})
-
-	analysis, err = plumber.NewAnalysis().WithWorkdir(wd).Read()
-	if err != nil {
-		t.Fatalf("failed to read plumber analysis file: %v", err)
-	}
-
-	if originalID != analysis.Id {
-		t.Errorf("the analysis ID should not change, found %s but expected %s", analysis.Id, originalID)
 	}
 }

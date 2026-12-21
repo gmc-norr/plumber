@@ -1,0 +1,38 @@
+# We expect the following commands to fail since we don't have pipeline input, amongst other things.
+
+# First run, creates .plumber-analysis.json
+! exec plumber run genomic-medicine-sweden/Twist_Solid --version v0.23.0 --workdir $PLUMBER_WORKDIR --analysis-id $PLUMBER_ANALYSIS_ID
+exists $PLUMBER_WORKDIR/.plumber-analysis.json
+cp $PLUMBER_WORKDIR/.plumber-analysis.json $PLUMBER_WORKDIR/.plumber-analysis.json.orig
+
+exec cat $PLUMBER_WORKDIR/.plumber-analysis.json
+stdout $PLUMBER_ANALYSIS_ID
+stdout $PLUMBER_WORKDIR
+stdout '"revision":"v0.23.0"'
+stdout '"version":"main"'
+
+# Mismatching analysis ID, no updates to the analysis file expected
+! exec plumber run genomic-medicine-sweden/Twist_Solid --version v0.23.0 --workdir $PLUMBER_WORKDIR
+cmp $PLUMBER_WORKDIR/.plumber-analysis.json $PLUMBER_WORKDIR/.plumber-analysis.json.orig
+stderr 'analysis id does not match'
+
+# Not the same pipeline, no changes should be made
+! exec plumber run nf-core/raredisease --version 2.4.0 --workdir $PLUMBER_WORKDIR --analysis-id $PLUMBER_ANALYSIS_ID
+cmp $PLUMBER_WORKDIR/.plumber-analysis.json $PLUMBER_WORKDIR/.plumber-analysis.json.orig
+stderr 'pipeline does not match'
+
+# Not the same pipeline version, no changes should be made
+! exec plumber run genomic-medicine-sweden/Twist_Solid --version 3.0.0 --workdir $PLUMBER_WORKDIR --analysis-id $PLUMBER_ANALYSIS_ID
+cmp $PLUMBER_WORKDIR/.plumber-analysis.json $PLUMBER_WORKDIR/.plumber-analysis.json.orig
+stderr 'pipeline version does not match'
+
+# Different config version, changes should be made
+! exec plumber run genomic-medicine-sweden/Twist_Solid --version v0.23.0 --workdir $PLUMBER_WORKDIR --analysis-id $PLUMBER_ANALYSIS_ID --config-version v0.6.3
+! cmp $PLUMBER_WORKDIR/.plumber-analysis.json $PLUMBER_WORKDIR/.plumber-analysis.json.orig
+
+exec cat $PLUMBER_WORKDIR/.plumber-analysis.json
+# Config version should be updated, everything else should be untouched
+stdout '"version":"v0.6.3"'
+stdout $PLUMBER_ANALYSIS_ID
+stdout $PLUMBER_WORKDIR
+stdout '"revision":"v0.23.0"'
